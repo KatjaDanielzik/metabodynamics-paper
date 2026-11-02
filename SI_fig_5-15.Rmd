@@ -1,0 +1,173 @@
+---
+title: "SI_fig_5-15"
+author: "Katja Danielzik"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    df_print: paged
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(readr)
+library(MetaboDynamics)
+library(readxl)
+library(stringr)
+library(tidyverse)
+library(BayesVolcano)
+library(patchwork)
+library(ggrepel)
+library(ggforce)
+library(rstan)
+library(ggbreak)
+theme <- theme_set(
+  theme(
+    text = element_text(size = 12),
+    plot.title = element_text(size = 12, face = "bold"),
+    legend.title = element_text(size = 12),
+    legend.text = element_text(size = 10),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10)))
+```
+
+# read in primary data set 
+```{r}
+abundances <- readRDS("data/primary_abundances.RData")
+cell_counts <- readRDS("data/primary_cell_counts.RData")
+annotations <- readRDS("data/primary_annotations.RData")
+
+modules <- c("Nucleotide metabolism","Amino acid metabolism", "Energy metabolism","Carbohydrate metabolism")
+
+```
+
+# suppI_fig_5_13
+```{r}
+n <- 4
+m <- "Nucleotide metabolism"
+  dir <- paste0("results/MetaboDynamics_primary_",m)
+  files <- list.files(dir, 
+                      full.names = TRUE)
+  
+  diagnostics <- files[str_detect(files,"model_diagnostics")]
+  
+  for(i in 1:length(names(abundances))){
+    cell.line <- names(abundances)[i]
+    
+    temp <- readRDS(diagnostics[i])
+                    
+    data <- abundances[[i]]%>%arrange(time,condition)%>%
+      filter(metabolite%in%unique(annotations[annotations$middle_hierarchy==m,]$metabolite))
+
+    
+    p1 <- plot_diagnostics(data = data, diagnostics = temp$model_diagnostics)
+    p1 <- (p1$divergences|p1$max_treedepth)/(p1$Rhat|p1$n_eff)
+    
+    p2 <- plot_PPC(posterior = temp$posterior,data = data,
+                   scaled_measurement = "abundance")+
+      scale_y_log10()
+    
+    p <- p1/p2
+    p <- p + plot_annotation(title=paste0(cell.line))
+    
+   ggsave(filename = paste0("figures/suppI_fig_",n+i,".pdf"),width = 9,height = 9)
+   ggsave(filename = paste0("figures/suppI_fig_",n+i,".tiff"),width = 9,height = 9)
+}
+```
+
+# suppI_fig_14
+```{r}
+data <- read_csv("data/public_MetaboAnalyst.csv")
+meta <- read_csv("data/public_MetaboAnalyst_meta.csv")
+
+data <- left_join(data,meta,by="Sample")
+data <- data%>%pivot_longer(cols = -c(Sample,Phenotype:Subject),names_to = "metabolite",values_to = "abundance")%>%
+  rename("condition"=Phenotype,"time"=Time)%>%drop_na()
+
+data <- data%>%
+  filter(abundance>0&condition!="QC")%>%
+  group_by(metabolite,condition)%>%
+  mutate(scaled_log=as.numeric(scale(log(abundance))))
+
+# run MetaboDynamics
+temp <- data%>%filter(metabolite%in%unique(data$metabolite)[1:50])
+load("results/MetaboDynamics_fit_public.RData")
+
+diagnostics <- # when using a data frame as input diagnostics have to be stored in a separate object
+  diagnostics_dynamics(
+    data = temp, fit = fit)
+
+p_diag <- plot_diagnostics(
+  data = temp, # data frame used to fit the dynamics model
+  diagnostics = diagnostics[["model_diagnostics"]] # summary of diagnostics
+)
+
+# dodge x-axis labels  for easy reading
+divergences <- p_diag$divergences
+divergences <- divergences +
+    scale_x_discrete(guide = guide_axis(n.dodge = 2))
+
+max_treedepth <- p_diag$max_treedepth
+max_treedepth <- max_treedepth +
+    scale_x_discrete(guide = guide_axis(n.dodge = 2))
+
+p_diag <- (divergences|max_treedepth)/(p_diag$Rhat|p_diag$n_eff)
+
+
+PPC <- plot_PPC(
+  data = temp, posterior = diagnostics[["posterior"]],
+  scaled_measurement = "scaled_log"
+)
+
+p <- p_diag/PPC
+p <- p + plot_layout(heights = c(1,1,2))
+
+ggsave("figures/suppI_fig_14.pdf",width = 9, height = 9)
+ggsave("figures/suppI_fig_14.tiff",width = 9, height = 9)
+```
+
+
+# SI_fig_15
+```{r}
+data <- readRDS("data/primary_yH2AXfoci.RData")
+data <- data%>%filter(time>0)%>%
+  mutate(DSBperA=ifelse(DSBperA==0,1e-6,DSBperA))
+load("results/fit_DSBperArea.RData")
+# PPC
+y_rep <- as.data.frame(rstan::extract(fit,pars="y_rep"))
+colnames(y_rep) <- seq_len(nrow(data)) 
+y_rep$iter <- seq_len(nrow(y_rep))
+
+y_rep <- y_rep%>%pivot_longer(cols=-iter,names_to = "N",values_to = "posterior")
+y_rep$N <- as.numeric(y_rep$N)
+data$N <- seq_len(nrow(data))
+
+y_rep <- left_join(y_rep,data[,c("N","cell.line","time")],by="N")
+
+set.seed(1234)
+samples <- sample(y_rep$iter,300)
+PPCs <- list()
+for (i in names(abundances)){
+
+temp <- y_rep%>%filter(iter%in%samples&cell.line==i)
+temp_data <- data%>%mutate(time=as.factor(time))%>%filter(cell.line==i)
+
+PPCs[[i]] <- temp%>%mutate(time=as.factor(time))%>%
+  ggplot(aes(x=time))+
+  geom_sina(data=temp_data,aes(y=DSBperA),size=0.01)+
+  geom_violin(aes(y=posterior),scale = "count")+
+  theme_bw()+
+  xlab("time (h)")+
+  ylab("yH2.AX foci per Area")+
+  ggtitle(paste0(i), "violins = posterior, points = data")
+
+}
+
+p <- (PPCs[[1]]|PPCs[[2]]|PPCs[[3]])/(PPCs[[4]]|PPCs[[5]]|PPCs[[6]])/(PPCs[[7]]|PPCs[[8]]|PPCs[[9]])
+rm(PPCs)
+p
+ggsave("figures/supI_fig_15.pdf",width = 9, height = 9)
+ggsave("figures/supI_fig_15.tiff",width = 9, height = 9)
+```
+
+
+

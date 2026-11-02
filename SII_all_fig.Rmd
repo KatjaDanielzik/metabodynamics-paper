@@ -1,0 +1,419 @@
+---
+title: "Supplementary_Information_II.Rmd"
+author: "Katja Danielzik"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    df_print: paged
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(MetaboDynamics)
+library(patchwork)
+library(tidyverse)
+theme <- theme_set(
+  theme(
+    text = element_text(size = 12),
+    plot.title = element_text(size = 12, face = "bold"),
+    legend.title = element_text(size = 12),
+    legend.text = element_text(size = 10),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10)))
+theme <- theme+
+  theme_bw()
+```
+
+# simulate data
+
+```{r}
+set.seed(1234)
+library(SummarizedExperiment)
+# Load KEGG database for assignment of metabolite names
+data("metabolite_modules")
+
+# === PARAMETERS ===
+n_features <- 10
+n_groups <- 2
+n_time_points <- 4
+n_replicates <- 6
+n_conditions <- 2
+x_varying_groups <- 1  # Only one group varies across conditions
+condition_names <- c("X", "Y")
+
+# === FILTER METABOLITES TO AMINO ACID METABOLISM ONLY ===
+amino_acid_metabolites <- metabolite_modules %>%
+  filter(middle_hierarchy == "Amino acid metabolism") %>%
+  pull(metabolite)
+
+# Ensure we have enough metabolites
+if (length(amino_acid_metabolites) < n_features) {
+  stop("Not enough amino acid metabolites in the database. Found: ", length(amino_acid_metabolites))
+}
+
+# === GROUP DYNAMICS ===
+# Base dynamics for condition A (same for both groups)
+group_dynamics <- list()
+
+# Group 1: static (no change across conditions)
+group_dynamics[[1]] <- lapply(1:n_groups, function(g) {
+  trend <- rnorm(n_time_points, mean = g * 2, sd = 0.5)
+  return(trend)
+})
+
+# Group 2: varying (different dynamics in condition B)
+group_dynamics[[2]] <- group_dynamics[[1]]
+group_dynamics[[2]][[2]] <- rnorm(n_time_points, mean = 2 * 2, sd = 1.2)  # Different trend
+
+# === ASSIGN METABOLITES TO GROUPS ===
+# Assign 10 metabolites to each group
+feature_to_group <- c(rep(1, 10), rep(2, 10))  # 10 in group 1 (static), 10 in group 2 (varying)
+
+# === PROBABILITY MATRIX: ONLY AMINO ACID METABOLISM ===
+# Since all metabolites are from amino acid metabolism, we set high probability for that group
+group_probabilities <- matrix(0, nrow = n_groups, ncol = length(unique(metabolite_modules$middle_hierarchy)))
+colnames(group_probabilities) <- unique(metabolite_modules$middle_hierarchy)
+group_probabilities[, "Amino acid metabolism"] <- c(1, 1)  # All metabolites must be from this group
+
+# === SIMULATE DATA ===
+simulated_data <- list()
+available_metabolites <- amino_acid_metabolites  # Start with only amino acid metabolites
+
+for (feature in 1:n_features) {
+  group <- feature_to_group[feature]
+  
+  # Select a metabolite from amino acid metabolism with equal probability
+  metabolite_name <- sample(available_metabolites, 1)
+  available_metabolites <- available_metabolites[available_metabolites != metabolite_name]
+  
+  # Base mean for this feature
+  base_mean <- runif(1, min = 0.1, max = 1e5)
+  
+  # Feature-specific variances for each time point
+  feature_variances <- runif(n_time_points, min = 0.1, max = 2)
+  
+  # Loop over conditions
+  for (cond in 1:n_conditions) {
+    # Get the trend for this group and condition
+    trend <- group_dynamics[[cond]][[group]]
+    feature_means <- base_mean * trend / max(abs(trend))
+    
+    # Generate data
+    feature_data <- data.frame(
+      metabolite = metabolite_name,
+      condition = condition_names[cond],
+      time = rep(1:n_time_points, each = n_replicates),
+      replicate = rep(1:n_replicates, times = n_time_points)
+    )
+    
+    # Generate log-normal measurements (strictly positive)
+    feature_data$measurement <- unlist(lapply(1:n_time_points, function(t) {
+      rlnorm(n_replicates, meanlog = log(feature_means[t]), sdlog = feature_variances[t])
+    }))
+    
+    simulated_data[[length(simulated_data) + 1]] <- feature_data
+  }
+}
+
+# === COMBINE INTO DATA FRAME ===
+simulated_data_df <- do.call(rbind, simulated_data)
+
+# === ADD LOG AND SCALED TRANSFORMS ===
+simulated_data_df <- simulated_data_df %>%
+  group_by(metabolite, condition) %>%
+  mutate(
+    log_m = log10(measurement),
+    m_scaled = (log_m - mean(log_m)) / sd(log_m)
+  )
+
+# === ADD KEGG IDs (using your existing mapping) ===
+data("IDs")
+longitudinalMetabolomics <- dplyr::left_join(simulated_data_df, IDs, by="metabolite")
+
+# === PREPARE CONCENTRATIONS (wide format) ===
+temp <- longitudinalMetabolomics %>%
+  select(condition, metabolite, KEGG, time, measurement, replicate) %>%
+  pivot_wider(
+    id_cols = c(condition, metabolite, KEGG, replicate),
+    names_from = time,
+    values_from = measurement
+  )
+
+concentrations <- temp %>%
+  ungroup() %>%
+  select(-c(condition, metabolite, KEGG, replicate)) %>%
+  t() %>%
+  as.matrix()
+rownames(concentrations) <- NULL
+
+# === PREPARE LOG-TRANSFORMED DATA ===
+temp_log <- longitudinalMetabolomics %>%
+  select(condition, metabolite, KEGG, time, log_m, replicate) %>%
+  pivot_wider(
+    id_cols = c(condition, metabolite, KEGG, replicate),
+    names_from = time,
+    values_from = log_m
+  )
+
+log_con <- temp_log %>%
+  ungroup() %>%
+  select(-c(condition, metabolite, KEGG, replicate)) %>%
+  t() %>%
+  as.matrix()
+rownames(log_con) <- NULL
+
+# === PREPARE SCALED LOG-TRANSFORMED DATA ===
+temp_scaled <- longitudinalMetabolomics %>%
+  select(condition, metabolite, KEGG, time, m_scaled, replicate) %>%
+  pivot_wider(
+    id_cols = c(condition, metabolite, KEGG, replicate),
+    names_from = time,
+    values_from = m_scaled
+  )
+
+scaled_log <- temp_scaled %>%
+  ungroup() %>%
+  select(-c(condition, metabolite, KEGG, replicate)) %>%
+  t() %>%
+  as.matrix()
+rownames(scaled_log) <- NULL
+
+# === SIMULATE CELL COUNTS (Poisson, same for all) ===
+counts <- rbind(
+  rpois(ncol(concentrations), 1e5),
+  rpois(ncol(concentrations), 1e5),
+  rpois(ncol(concentrations), 1e5),
+  rpois(ncol(concentrations), 1e5)
+)
+
+# === PREPARE rowData and colData ===
+row_data <- DataFrame(time_points = c("time_point_1", "time_point_2", "time_point_3", "time_point_4"))
+col_data <- DataFrame(
+  condition = temp$condition,
+  metabolite = temp$metabolite,
+  KEGG = temp$KEGG,
+  replicate = temp$replicate
+)
+
+# === CREATE SummarizedExperiment ===
+se <- SummarizedExperiment(
+  assays = SimpleList(
+    concentrations = concentrations,
+    log_con = log_con,
+    scaled_log = scaled_log,
+    cell_counts = counts
+  ),
+  rowData = row_data,
+  colData = col_data
+)
+
+# === SET NAMES ===
+rownames(se) <- c("time_point_1", "time_point_2", "time_point_3", "time_point_4")
+colnames(se) <- temp$metabolite
+
+# === ADD METADATA ===
+metadata(se)[["data origin"]] <- "Simulated data of 20 metabolites (all from amino acid metabolism) with 3 replicates at 4 time points across 2 conditions. One group of 10 metabolites has static dynamics; the other group of 10 shows condition-dependent dynamics. Script adapted for clarity and focus on plasticity detection."
+
+# === EXPORT DATA ===
+data <- se
+```
+
+
+
+# Module 1
+## fit and plot diagnostics
+```{r}
+# Module 1
+data <- MetaboDynamics::fit_dynamics_model(data=data)
+
+data <- MetaboDynamics::diagnostics_dynamics(data)
+
+
+MetaboDynamics::plot_diagnostics(data)
+MetaboDynamics::plot_PPC(data = data)
+```
+
+# get estimates and create figure 1
+```{r, fig.width=9.5, fig.height=5.4}
+data <- estimates_dynamics(data)
+
+p_estimates <- plot_estimates(data)
+p1 <- p_estimates$delta_t$`Y_time_point_3-time_point_2`+
+  ggtitle("","")+
+  ylab(expression(paste(delta)))+
+  theme+
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))
+p2 <- p_estimates$distance_conditions$`X_Y`+
+  ggtitle("","")+
+  xlab("Euclidean distance d")+
+  theme
+p3 <- p_estimates$MDVs+
+  ggtitle("","")+
+  ylab(expression(paste("posterior mean of ",alpha)))+
+  theme+
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+
+  guides(col="none")
+p <- p1|p3|p2
+
+p <- p + plot_annotation(tag_levels = 'A')
+p <- p+theme
+p
+```
+
+```{r}
+ggsave("figures/suppII_fig_1.pdf",width = 9.5, height = 5.4)
+ggsave("figures/suppII_fig_1.tiff",width = 9.5, height = 5.4)
+```
+
+# Module 2
+```{r, fig.width=9.5, fig.height=5.4}
+data <- MetaboDynamics::cluster_dynamics(data = data)
+
+p_cluster <- plot_cluster(data)
+p1 <- p_cluster$trees$X+
+  ggtitle("","")+
+  theme
+p2 <- p_cluster$clusterplots$X+
+  ggtitle("","")+
+  theme
+p3 <- p_cluster$lineplots$X+
+  ggtitle("","")+
+  theme
+
+p <- p1|p2|p3
+
+p <- p + plot_annotation(tag_levels = 'A')
+p
+```
+
+```{r}
+ggsave("figures/suppII_fig_2.pdf",width = 9.5, height = 5.4)
+ggsave("figures/suppII_fig_2.tiff",width = 9.5, height = 5.4)
+```
+
+
+# Module 3
+```{r, fig.width=9.5, fig.height=5.4}
+data("metabolite_modules",)
+data("modules_compounds")
+data("IDs")
+data <- MetaboDynamics::ORA_hypergeometric(data = data,tested_column = "lower_hierarchy",
+                           background = modules_compounds, 
+                           annotations = metabolite_modules, IDs = IDs)
+p_ORA <- MetaboDynamics::plot_ORA(data,
+                  tested_column = "lower_hierarchy",
+                  patchwork = TRUE,
+                  plot_cluster = p_cluster)
+
+p <- p_ORA$plot+ggtitle("","")+ylab("")
+p
+```
+
+```{r}
+ggsave("figures/suppII_fig_3.pdf",width = 9.5, height = 5.4)
+ggsave("figures/suppII_fig_3.tiff",width = 9.5, height = 5.4)
+```
+
+# Module 4
+```{r, fig.width=9.5, fig.height=5.4}
+data <- compare_dynamics(data)
+p_dynamics <- heatmap_dynamics(data = data)
+
+data <- compare_metabolites(data = data)
+p_metabolites <- heatmap_metabolites(data = data)
+
+dynamics <- metadata(data)[["comparison_dynamics"]][["estimates"]]
+metabolites <- metadata(data)[["comparison_metabolites"]]
+temp <- left_join(dynamics, metabolites, join_by("cluster_a", "cluster_b"))
+x <- unique(c(temp[, "cluster_a"], temp[, "cluster_b"]))
+temp <- temp %>% mutate(scale_Jaccard = scale(Jaccard))
+
+p_comb <- ggplot(temp, aes(x = cluster_b, y = cluster_a)) +
+  geom_point(aes(size = Jaccard, col = mu_mean)) +
+  theme_bw() +
+  scale_color_viridis_c(option = "magma") +
+  scale_x_discrete(limits = x) +
+  xlab("") +
+  ylab("") +
+  scale_y_discrete(limits = x) +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)) +
+  labs(col = "dynamics distance", size = "metabolite similarity")+
+  theme+
+  scale_x_discrete(guide = guide_axis(n.dodge = 2))
+
+p1 <- p_dynamics +
+  ggtitle("","")+
+  xlab("")+
+  ylab("")+
+  theme+
+  scale_x_discrete(guide = guide_axis(n.dodge = 2)) 
+
+p2 <- p_metabolites + ggtitle("","")+
+    xlab("")+
+  ylab("")+
+  theme+
+  scale_x_discrete(guide = guide_axis(n.dodge = 2)) 
+
+p <- p1|p2|p_comb
+p <- p + plot_annotation(tag_levels = 'A')
+p
+```
+
+
+```{r}
+ggsave("figures/suppII_fig_4.pdf",width = 9.5, height = 5.4)
+ggsave("figures/suppII_fig_4.tiff",width = 9.5, height = 5.4)
+```
+
+
+## simulate euclidean distances
+```{r, fig.width=6, fig.height=3}
+# Load required libraries
+library(tidyverse)
+
+# Set seed for reproducibility
+set.seed(1234)
+
+# Define dimensions to simulate
+dimensions <- 2:10
+
+# Number of simulations per dimension
+n_simulations <- 1000
+
+# Initialize list to store results
+results_list <- list()
+
+# Loop over each dimension
+for (d in dimensions) {
+  # Generate 1000 pairs of random vectors in d-dimensional space
+  # Each vector has d coordinates, sampled from standard normal (mean=0, sd=1)
+  vec1 <- matrix(rnorm(n_simulations * d), nrow = n_simulations, ncol = d)
+  vec2 <- matrix(rnorm(n_simulations * d), nrow = n_simulations, ncol = d)
+  
+  # Compute Euclidean distance for each pair
+  distances <- sqrt(rowSums((vec1 - vec2)^2))
+  
+  # Store results in a data frame
+  results_list[[as.character(d)]] <- tibble(
+    dimension = d,
+    distance = distances
+  )
+}
+
+# Combine all results into one data frame
+results_df <- bind_rows(results_list) %>%
+  mutate(dimension = as.factor(dimension))
+
+p_dyn_sim <- ggplot(results_df, aes(x = distance, col = dimension)) +
+  geom_density()+
+  theme_bw()+
+  xlab("Euclidean distance")+
+  scale_color_viridis_d(option="turbo")+
+  theme
+
+p_dyn_sim
+```
+```{r}
+ggsave("figures/suppII_fig_5.pdf",width = 6, height = 3)
+ggsave("figures/suppII_fig_5.tiff",width = 6, height = 3)
+```

@@ -1,0 +1,252 @@
+---
+title: "Supplementary_Information_I_fig_1-4"
+author: "Katja Danielzik"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    df_print: paged
+---
+
+```{r setup, include=FALSE, echo=F, error=F, message=F,fig.id=TRUE}
+knitr::opts_chunk$set(echo = FALSE,warning=FALSE,error=FALSE,message=F,out.width = "100%")
+library(tidyverse)
+library(ggforce)
+library(readxl)
+library(patchwork)
+theme <- theme_set(
+  theme(
+    text = element_text(size = 12),
+    plot.title = element_text(size = 12, face = "bold"),
+    legend.title = element_text(size = 12),
+    legend.text = element_text(size = 10),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10)))
+
+theme <- theme + theme_bw()
+```
+
+# Data read in
+```{r}
+abundances <- readRDS("data/primary_abundances.RData")
+cell_counts <- readRDS("data/primary_cell_counts.RData")
+```
+
+# suppI_fig_1-2
+```{r,fig.width=9,fig.height=9}
+estimates_m <- list()
+for (m in modules){
+  dir <- paste0("results/MetaboDynamics_primary_",m)
+  files <- list.files(dir, full.names = TRUE)
+  estimates <- files[str_detect(files,"estimates")]
+  estimates <- lapply(estimates,readRDS)
+  names(estimates) <- names(abundances)
+  estimates <- lapply(estimates,function(x){
+    x <- x$mu
+    return(x)
+  })
+  estimates_m[[m]] <- list_rbind(estimates,names_to = "cell.line")
+}
+estimates_m <- list_rbind(estimates_m, names_to = "module")
+
+p_nine_lines_dynamics <- estimates_m%>%
+  filter(str_ends(metabolite,"TP")|str_ends(metabolite,"DP")|str_ends(metabolite,"MP"))%>%
+  filter(cell.line%in%c("NCI-H460","HCT-116","Du-145"))%>%
+  filter(!metabolite%in%c("dUMP","AMP","IMP","GMP","TDP"))%>%
+  distinct()%>%
+  mutate(time=as.factor(as.numeric(time)))%>%
+ggplot(aes(x=time,y=mean,col=condition,group=interaction(cell.line,metabolite,condition)))+
+  geom_line()+
+  facet_grid(cell.line~metabolite)+
+  xlab("time (h)")+
+  scale_color_brewer(palette="Dark2")+
+  ylab("scaled metabolite abundances")+
+  theme_bw()+
+  theme
+
+sds <- lapply(abundances,function(x){
+  x <- x%>%
+    group_by(metabolite,condition,time)%>%
+    mutate(mean=mean(log(abundance)),sd=sd(log(abundance)),cv=sd/mean)%>%
+    select(-c(replicate,abundance))%>%
+    distinct()
+})
+sds <- list_rbind(sds, names_to = "cell.line")
+
+p_nine_lines_cv <- sds%>%
+  filter(str_ends(metabolite,"TP")|str_ends(metabolite,"DP")|str_ends(metabolite,"MP"))%>%
+  filter(cell.line%in%c("NCI-H460","HCT-116","Du-145"))%>%
+  filter(!metabolite%in%c("TMP","TDP","dAMP","dAtdCMP"))%>%
+  ggplot(aes(x=cv,y=metabolite,col=condition))+
+      geom_violin()+
+      geom_sina()+
+      facet_wrap(~cell.line,scales="free_y")+
+      xlab("coefficient of variation")+
+      scale_color_brewer(palette="Dark2")+
+      theme_bw()+
+      theme
+      
+HepG2_public <- read.csv("data/public_MetaboAnalyst.csv")
+meta_HepG2_public <- read.csv("data/public_MetaboAnalyst_meta.csv")
+
+HepG2_public <- left_join(HepG2_public,meta_HepG2_public,by="Sample")
+HepG2_public <- HepG2_public%>%pivot_longer(cols = -c(Sample,Phenotype:Subject),names_to = "metabolite",values_to = "abundance")%>%
+  rename("condition"=Phenotype,"time"=Time)%>%drop_na()
+
+p_public_dynamics <- HepG2_public%>%
+  mutate(time=as.factor(as.numeric(time)))%>%
+  group_by(metabolite,condition)%>%mutate(scaled_log=as.numeric(scale(log(abundance))))%>%
+  group_by(metabolite,condition,time)%>%mutate(mean_scaled_log=mean(scaled_log))%>%
+  filter(condition%in%c("NG (Control)","NT (Metformin+)")&!str_starts(metabolite,"Di")&
+           !str_starts(metabolite,"X")&!str_starts(metabolite,"D...")&
+           !str_starts(metabolite,"My")&!str_starts(metabolite,"NAc"))%>%
+ggplot(aes(x=time,y=mean_scaled_log,col=condition,group=interaction(metabolite,condition)))+
+  geom_line()+
+  facet_wrap(~metabolite,ncol=6)+
+  xlab("time (h)")+
+  scale_color_brewer(palette="Dark2")+
+  ylab("scaled metabolite abundances")+
+  theme_bw()+
+  theme
+  
+p_public_cv <- HepG2_public%>%
+  mutate(time=as.factor(as.numeric(time)))%>%
+  group_by(metabolite,condition,time)%>%mutate(cv=sd(log(abundance))/mean(log(abundance))*-1)%>%
+  filter(condition%in%c("NG (Control)","NT (Metformin+)")&!str_starts(metabolite,"Di")&
+           !str_starts(metabolite,"X")&!str_starts(metabolite,"D...")&
+           !str_starts(metabolite,"My")&!str_starts(metabolite,"NAc"))%>%
+  ggplot(aes(x=cv,y=metabolite,col=condition))+
+      geom_violin()+
+      geom_sina()+
+      xlab("coefficient of variation")+
+      scale_color_brewer(palette="Dark2")+
+      theme_bw()+
+      theme
+
+p <- p_nine_lines_cv/p_public_cv
+p <- p + plot_layout(heights = c(1,2))
+p <- p+plot_annotation(tag_levels = 'A')
+p
+ggsave(file="figures/suppI_fig_1.pdf",width = 9, height = 9)
+ggsave(file="figures/suppI_fig_1.tiff",width = 9, height = 9)
+
+p <- p_nine_lines_dynamics/p_public_dynamics
+p <- p + plot_layout(heights = c(1, 2))
+p <- p +plot_annotation(tag_levels = 'A')
+p
+ggsave(file="figures/suppI_fig_2.pdf",width = 9, height = 9)
+ggsave(file="figures/suppI_fig_2.tiff",width = 9, height = 9)
+```
+
+
+# suppI_fig_4
+## metabolite abundances
+### prior for mu
+```{r}
+abundances <- list_rbind(abundances,names_to = "cell.line")
+
+abundances <- abundances%>%filter(abundance>0)%>%
+  group_by(cell.line,metabolite,condition)%>%
+  mutate(mean_metabolite=mean(log(abundance)))
+
+p_means <- ggplot()+
+  geom_density(data=abundances,aes(x=mean_metabolite,col="data"))+
+  guides(col="none")+
+  theme_bw()+
+  geom_density(aes(x=rnorm(nrow(abundances),12,5),col="prior"))+
+  scale_color_manual(values=c("data"="black","prior"="red"))+
+  xlab("mean of log(a)")+
+  theme
+
+```
+
+### prior for sigma
+```{r}
+abundances <- abundances%>%filter(abundance>0)%>%
+  group_by(cell.line,metabolite,condition)%>%
+  mutate(sd_metabolite=sd(log(abundance)))
+
+p_sd <- ggplot(abundances,aes(x=sd_metabolite))+
+  geom_density(aes(col="data"))+
+  geom_density(aes(x=rexp(rexp(nrow(abundances),2)),col="prior"))+
+  theme_bw()+
+  guides(col="none")+
+  scale_color_manual(values=c("data"="black","prior"="red"))+
+  xlab("sd of log(a)")+
+  theme
+```
+
+### prior distributions of sigma and lambda
+```{r}
+fit <- read_rds("results/fit_metabolite_abundances_MetaboDynamics_Nucleotide metabolism/A549.RData")
+
+p_prior_density <- bayesplot::mcmc_areas(fit,pars=c("sigma_maven_prior","lambda_maven_prior"),prob = 0.5,
+                      prob_outer = 0.9,
+                      point_est = "median",
+                      )+
+  scale_y_discrete(
+    labels = c(expression(paste(sigma, " prior")),expression(paste(lambda, " prior")))
+  )+
+  xlim(c(0,11))+
+  theme
+```
+
+## cell counts
+
+```{r}
+cell_counts <- list_rbind(cell_counts,names_to = "cell.line")
+
+p_counts <- ggplot(cell_counts,aes(x=counts))+
+  geom_density(aes(col="data"))+
+  geom_density(aes(x=rexp(length(counts),1/1e6),col="prior"))+
+  scale_color_manual(values=c("data"="black","prior"="red"))+
+  theme_bw()+
+  labs(col="")+
+  xlab("cell counts")+
+  theme
+```
+
+```{r,fig.width=9.5,fig.height=5}
+p <- (p_means|p_counts)/(p_sd|p_prior_density)
+p <- p+ plot_annotation(tag_levels = 'A')
+p
+```
+
+```{r}
+ggsave("figures/suppI_fig_3.pdf",width = 9,height = 5)
+ggsave("figures/suppI_fig_3.tiff",width = 9,height = 5)
+```
+
+
+# suppI_fig_4
+```{r,fig.width=9.5,fig.height=3}
+DSB <- readRDS("data/primary_yH2AXfoci.RData")
+
+DSB <- DSB%>%group_by(cell.line,time)%>%mutate(mean_foci_area=mean(DSBperA),cv_foci_area=sd(DSBperA)/mean(DSBperA))
+
+p_mean_foci <- ggplot(DSB,aes(x=mean_foci_area))+
+  geom_density(aes(col="data"))+
+  geom_density(aes(x=rexp(nrow(DSB),2),col="prior"))+
+  theme_bw()+
+  xlab(expression(paste("mean of ",gamma," H2.AX foci per Area")))+
+  scale_color_manual(values=c("data"="black","prior"="red"))+
+  guides(col="none")+
+  theme
+
+p_cv <- ggplot(DSB,aes(x=cv_foci_area))+
+  geom_density(aes(col="data"))+
+  geom_density(aes(x=rexp(nrow(DSB),0.5),col="prior"))+
+  theme_bw()+
+  xlab(expression(paste("cv of ",gamma," H2.AX foci per Area")))+
+  scale_color_manual(values=c("data"="black","prior"="red"))+
+  theme
+
+p <- p_mean_foci|p_cv
+p <- p+plot_annotation(tag_levels = 'A')
+p
+```
+
+```{r}
+ggsave("figures/suppI_fig_4.pdf",width = 9,height = 2.5)
+ggsave("figures/suppI_fig_4.tiff",width = 9,height = 2.5)
+```
+

@@ -1,0 +1,535 @@
+---
+title: "fig_1-2_4-5"
+author: "Katja Danielzik"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    df_print: paged
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(readr)
+library(MetaboDynamics)
+library(readxl)
+library(stringr)
+library(tidyverse)
+library(BayesVolcano)
+library(patchwork)
+library(ggrepel)
+library(ggforce)
+library(rstan)
+library(ggbreak)
+theme <- theme_set(
+  theme(
+    text = element_text(size = 12),
+    plot.title = element_text(size = 12, face = "bold"),
+    legend.title = element_text(size = 12),
+    legend.text = element_text(size = 10),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10)))
+theme <- theme+theme_bw()
+```
+
+
+# fig_1
+Arrows were added retrospectively with inkscape
+
+```{r}
+abundances <- readRDS("data/primary_abundances.RData")
+cell_counts <- readRDS("data/primary_cell_counts.RData")
+annotations <- readRDS("data/primary_annotations.RData")
+
+# Example metabolite
+m <- "Orotidine"
+line <- "NCI-H460"
+
+abundance <- abundances[["NCI-H460"]]%>%filter(metabolite==m)
+abundance <- abundance%>%mutate(condition=ifelse(condition=="0Gy","0 Gy","3 Gy"))
+abundance$cell.line <- line
+
+p_abundance <- abundance%>%mutate(time=as.factor(time))%>%
+  ggplot(aes(x=time,y=log(abundance)))+
+  geom_point(size=0.5)+
+  facet_grid(condition~metabolite)+
+  ylab("log(a)")+
+  xlab("time (h)")+
+  theme
+
+counts <- cell_counts[["NCI-H460"]]
+counts <- counts%>%mutate(condition=ifelse(condition=="0Gy","0 Gy","3 Gy"))
+
+p_counts <- counts%>%mutate(time=as.factor(time))%>%
+  ggplot(aes(x=time,y=counts))+
+  geom_point(size=0.5)+
+  facet_grid(condition~.)+
+  ylab("counts")+
+  xlab("time (h)")+
+  theme
+
+data_temp <- abundances[["NCI-H460"]]
+data_temp <- left_join(data_temp,annotations)
+data_temp <- data_temp%>%filter(middle_hierarchy=="Nucleotide metabolism")
+data_temp$metabolite.ID <- as.numeric(as.factor(data_temp$metabolite))
+
+ID <- as.numeric(data_temp%>%filter(metabolite==m)%>%select(metabolite.ID)%>%distinct())
+
+fit <- readRDS("results/MetaboDynamics_primary_Nucleotide metabolism/NCI-H460.RData")
+
+# see m_ANOVA_partial_pooling_cell_counts_robust
+temp <- as.data.frame(fit,pars=c("mean_natural[24,1,1]","mean_natural[24,2,1]","mean_natural[24,3,1]","mean_natural[24,4,1]","mean_natural[24,1,2]","mean_natural[24,2,2]","mean_natural[24,3,2]","mean_natural[24,4,2]"))
+temp$draw <- 1:nrow(temp)
+temp <- temp%>%pivot_longer(cols=`mean_natural[24,1,1]`:`mean_natural[24,4,2]`,names_to = "parameter",values_to = "posterior")
+temp$metabolite <- m
+temp$cell.line <- line
+temp$condition <- rep(rep(c("0 Gy","3 Gy"),each=4),nrow(temp)/8)
+temp$time <- rep(rep(c(1,3,6,24),2),nrow(temp)/8)
+
+
+p_natural <- temp%>%mutate(time=as.factor(time))%>%
+  ggplot(aes(x=time,y=log(posterior)))+
+  geom_violin()+
+  facet_grid(condition~metabolite)+
+  ylab(expression(paste("posterior ",log(A))))+
+  xlab("time (h)")+
+  theme_bw()+
+  theme
+
+
+temp <- as.data.frame(fit,pars=c("mu_counts[1,1]","mu_counts[2,1]","mu_counts[3,1]","mu_counts[4,1]","mu_counts[1,2]","mu_counts[2,2]","mu_counts[3,2]","mu_counts[4,2]"))
+temp$draw <- 1:nrow(temp)
+temp <- temp%>%pivot_longer(cols=`mu_counts[1,1]`:`mu_counts[4,2]`,names_to = "parameter",values_to = "posterior")
+temp$cell.line <- "NCI-H460"
+temp$condition <- rep(rep(c("0 Gy","3 Gy"),each=4),nrow(temp)/8)
+temp$time <- rep(rep(c(1,3,6,24),2),nrow(temp)/8)
+
+p_poisson <- temp%>%mutate(time=as.factor(time))%>%
+  ggplot(aes(x=time,y=posterior))+
+  geom_violin()+
+  facet_grid(condition~.,scales="free_y")+
+  theme_bw()+
+  ylab(expression(paste("posterior ",kappa)))+
+  xlab("time (h)")
+
+library(ggbreak)
+library(scales)
+p1_poisson <- temp%>%mutate(time=as.factor(time))%>%filter(condition=="0 Gy")%>%
+  ggplot(aes(x=time,y=posterior))+
+  geom_violin()+
+  theme_bw()+
+  ylab(expression(paste("posterior ",kappa)))+
+  facet_wrap(~condition)+
+  xlab("time (h)")+
+  scale_y_break(c(4.1e05,5.8e05),ticklabels=c(5.9e05))+
+  scale_y_break(c(5.95e05,9.15e05),ticklabels=c(9.2e05))+
+  scale_y_break(c(3.5e05,4e05),ticklabels=c(4.05e05,3.46e05))+
+  scale_y_continuous(breaks = c(3.45e05))+
+  theme(
+        axis.text.y.right = element_blank(),
+        axis.line.y.right = element_blank(),
+        axis.ticks.y.right = element_blank()
+    )
+
+
+p2_poisson <- temp%>%mutate(time=as.factor(time))%>%filter(condition=="3 Gy")%>%
+  ggplot(aes(x=time,y=posterior))+
+  geom_violin()+
+  facet_wrap(~condition)+
+  ylab(expression(paste("posterior ",kappa)))+
+  xlab("time (h)")+
+  scale_y_break(c(3.45e05,3.75e05),ticklabels = c(3.8e05))+
+  scale_y_break(c(3.85e05,6.71e05),ticklabels = c(6.75e05))+
+  scale_y_continuous(breaks = c(3.36e05,3.42e05))+
+  theme(
+        axis.text.y.right = element_blank(),
+        axis.line.y.right = element_blank(),
+        axis.ticks.y.right = element_blank()
+    )+
+  theme
+
+p_poisson <- p1_poisson/p2_poisson
+
+
+temp <- as.data.frame(fit,pars=c("log_cpc[24,1,1]","log_cpc[24,2,1]","log_cpc[24,3,1]","log_cpc[24,4,1]","log_cpc[24,1,2]","log_cpc[24,2,2]","log_cpc[24,3,2]","log_cpc[24,4,2]"))
+temp$draw <- 1:nrow(temp)
+temp <- temp%>%pivot_longer(cols=`log_cpc[24,1,1]`:`log_cpc[24,4,2]`,names_to = "parameter",values_to = "posterior")
+temp$metabolite <- m
+temp$condition <- rep(rep(c("0 Gy","3 Gy"),each=4),nrow(temp)/8)
+temp$time <- rep(rep(c(1,3,6,24),2),nrow(temp)/8)
+temp$cell.line <- line
+
+
+p_log_cpc <- temp%>%mutate(time=as.factor(time))%>%
+  ggplot(aes(x=time,y=posterior))+
+  geom_violin()+
+  facet_grid(condition~metabolite)+
+  theme_bw()+
+  ylab("posterior log(A')")+
+  xlab("time (h)")+
+  theme
+
+# 
+temp <- as.data.frame(fit,pars=c("mu[24,1,1]","mu[24,2,1]","mu[24,3,1]","mu[24,4,1]","mu[24,1,2]","mu[24,2,2]","mu[24,3,2]","mu[24,4,2]"))
+temp$draw <- 1:nrow(temp)
+temp <- temp%>%pivot_longer(cols=`mu[24,1,1]`:`mu[24,4,2]`,names_to = "parameter",values_to = "posterior")
+temp$metabolite <- m
+temp$condition <- rep(rep(c("0 Gy","3 Gy"),each=4),nrow(temp)/8)
+temp$time <- rep(rep(c(1,3,6,24),2),nrow(temp)/8)
+temp$cell.line <- line
+
+p_z_log_cpc <- temp%>%mutate(time=as.factor(time))%>%
+  ggplot(aes(x=time,y=posterior))+
+  geom_violin()+
+  facet_grid(condition~metabolite)+
+  theme_bw()+
+  ylab("posterior zlog(A')")+
+  xlab("time (h)")+
+  theme
+
+temp <- as.data.frame(fit,pars="euclidean_distance[24,1,2]") # metabolite ID of Oritidine is 24 in NCI-H460
+temp$metabolite <- m
+temp$cell.line <- line
+
+summary <- as.data.frame(summary(fit)$summary)
+summary$parameter <- rownames(summary)
+
+p_euclidean_distance <- ggplot(summary[summary$parameter=="euclidean_distance[24,1,2]",],aes(x="Orotidine",y=mean))+
+  geom_violin(data=temp,aes(x=metabolite,y=`euclidean_distance[24,1,2]`))+
+  geom_point(col="red")+
+  geom_errorbar(aes(ymin=`2.5%`,ymax=`97.5%`),width=0.1,col="red")+
+  ylab("posterior Euclidean distance")+
+  facet_grid(.~metabolite)+
+  theme+
+  ylim(c(0,4))
+
+
+p2 <- p_counts|free(p_poisson)
+p1 <- p_abundance|p_natural
+p3 <- p_log_cpc|p_z_log_cpc|p_euclidean_distance
+
+p4 <- p1/p2
+
+# Create blank plots (invisible, white background)
+blank_plot <- ggplot() + 
+  theme_void() + 
+  theme(plot.background = element_rect(fill = "white"))
+
+# Combine: top (1/5), middle (3/5), bottom (1/5)
+p5 <- blank_plot + p3 + blank_plot +
+  plot_layout(heights = c(1, 3, 1))
+
+
+p <- p4|p5
+
+p <- p+plot_annotation(tag_levels = list(c("A","B","C","D","","","E","F","G")))
+ggsave("figures/fig_1.svg",width = 9, height = 8)
+# add arrows and export to .pdf and .tiff
+```
+
+# fig_2
+```{r}
+data <- readRDS("data/primary_yH2AXfoci.RData")
+data <- data%>%filter(time>0)%>%
+  mutate(DSBperA=ifelse(DSBperA==0,1e-6,DSBperA))
+load("results/fit_DSBperArea.RData")
+
+p1 <- data%>%filter(time>0)%>%mutate(time=as.factor(time))%>%
+ggplot(aes(x=DSBperA,col=time))+
+  geom_density()+
+  scale_color_discrete(palette = "Berlin")+
+  facet_wrap(~cell.line,scales="free_y")+
+  xlab(expression(paste(gamma," H2.AX foci per area")))+
+  theme_bw()+
+  theme
+
+estimates <- as.data.frame(rstan::summary(fit,pars="ratio_radiation")$summary)
+estimates$cell.line <- rep(levels(as.factor(data$cell.line)),each=length(unique(data$time)))
+estimates$time <- rep(levels(as.factor(data$time)),length(unique(data$cell.line)))
+
+p2 <- estimates%>%
+  mutate(time=as.numeric(time))%>%
+  ggplot(aes(x=time,y=mean,col=cell.line,group=cell.line))+
+    geom_line(aes(group=cell.line))+
+    geom_errorbar(aes(ymin=`2.5%`,ymax=`97.5%`),width=0.3)+
+    scale_color_viridis_d(option="turbo")+
+    xlab("time (h)")+
+    ylab(expression(paste("normalized ",gamma,"H2.AX foci per area")))+
+    theme_bw()+
+    theme
+
+# posterior draws
+s <- 1000
+posterior <- as.data.frame(rstan::extract(fit,pars="ratio_radiation"))
+posterior$draw <- seq_len(nrow(posterior))
+samples <- sample(nrow(posterior),size=s,replace=TRUE)
+
+sample_draws <- list()
+  for (j in seq_len(length(samples))){
+   sample_draws[[j]] <- posterior[which(posterior$draw == samples[j]),]
+  }
+
+sample_draws <- list_rbind(sample_draws)
+sample_draws$sample <- seq_len(s)
+
+# regenerate cell line and time point information
+sample_draws <- sample_draws%>%pivot_longer(cols = ratio_radiation.1.1:ratio_radiation.9.4,
+                            names_to = "ID",values_to = "ratio_radiation")
+
+# regenerate cell line and time point from paramter IDs
+x <- do.call(rbind,str_split(sample_draws$ID,"[.]"))
+sample_draws$cell.line.ID <- x[,2]
+sample_draws$time.ID <- x[,3]
+
+abundances.names <- as.data.frame(cbind(cell.line.ID=seq_len(length(unique(data$cell.line))),
+                                  cell.line=levels(as.factor(data$cell.line))))
+time.points <- as.data.frame(cbind(time.ID=seq_len(length(unique(sample_draws$time.ID))),
+                                                          time.h=levels(as.factor(data[data$time>0,]$time))))
+
+sample_draws <- left_join(sample_draws,abundances.names,by="cell.line.ID")
+sample_draws <- left_join(sample_draws,time.points,by="time.ID")
+
+
+AUCS <- sample_draws%>%group_by(cell.line,sample)%>%
+    mutate(AUC=MESS::auc(x = as.numeric(time.h), y= ratio_radiation,absolutearea = TRUE))%>%
+  select(cell.line,sample,AUC)%>%distinct()
+
+p3 <- ggplot(AUCS,aes(x=AUC,col=cell.line))+
+  geom_density()+
+  scale_color_viridis_d(option="turbo")+
+  theme_bw()+
+  theme
+
+
+p_sub <- p1|p3
+layout <- c(area(t=1,l=1,r=3),area(1,l=4,r=4))
+p_sub <- p_sub + plot_layout(design=layout)
+p <- p_sub/p2
+layout <- c(area(t=1,l=1,b=2),area(t=3,l=1,b=5))
+p <- p + plot_annotation(tag_levels = list(c("A","C","B"))) +plot_layout(design=layout)
+
+ggsave(file="figures/fig_2.pdf",width = 9, height = 7)
+ggsave(file="figures/fig_2.tiff",width = 9, height = 7)
+
+
+# calculate HDI
+AUC_summary <- AUCS%>%ungroup()%>%select(-sample)%>%group_by(cell.line)%>%
+  mutate(AUC_low=bayestestR::hdi(AUC,ci=0.95)$CI_low,
+         AUC_high=bayestestR::hdi(AUC,ci=0.95)$CI_high,
+         AUC_mean=mean(AUC))
+```
+
+
+# fig_4
+```{r}
+abundances <- readRDS("data/primary_abundances.RData")
+cell_counts <- readRDS("data/primary_cell_counts.RData")
+annotations <- readRDS("data/primary_annotations.RData")
+
+modules <- c("Nucleotide metabolism","Amino acid metabolism", 
+             "Energy metabolism","Carbohydrate metabolism")
+estimates_m <- list()
+for (m in modules){
+  dir <- paste0("results/MetaboDynamics_primary_",m)
+  files <- list.files(dir, full.names = TRUE)
+  estimates <- files[str_detect(files,"estimates")]
+  estimates <- lapply(estimates,readRDS)
+  names(estimates) <- names(abundances)
+  estimates <- lapply(estimates,function(x){
+    x <- x$euclidean_distances
+    return(x)
+  })
+  estimates_m[[m]] <- list_rbind(estimates,names_to = "cell.line")
+}
+estimates_m <- list_rbind(estimates_m, names_to = "module")
+
+estimates_m <- left_join(estimates_m,unique(AUC_summary[,c("cell.line","AUC_low","AUC_high","AUC_mean")]))
+
+p5 <- estimates_m%>%
+  
+  mutate(AUC_mean=as.numeric(AUC_mean))%>%
+  ggplot(aes(x=mean,col=module))+
+  geom_density()+
+  scale_color_discrete(palette = "Berlin")+
+  theme_bw()+
+  facet_wrap(~reorder(cell.line,-AUC_mean),nrow=1,
+             labeller=label_wrap_gen(width = 6,
+                                     multi_line = TRUE))+
+  xlab("posterior mean of Euclidean distance")#+
+  ggtitle("Distribution of Euclidean distances",
+          "cell lines ordered by AUC of DSB repair")
+
+
+nucleosides <- annotations%>%
+  filter(str_ends(metabolite,"TP")|str_ends(metabolite,"DP")|str_ends(metabolite,"MP"))%>%
+  select(metabolite)%>%distinct()
+
+p6 <- estimates_m%>%
+  filter(metabolite%in%nucleosides$metabolite)%>%
+  select(-c(module))%>%
+  distinct()%>%
+  ggplot(aes(x=AUC_mean,y=mean,col=cell.line,group=metabolite))+
+  geom_smooth(method="lm")+
+  geom_point()+
+  geom_errorbar(aes(xmin=AUC_low,xmax=AUC_high),width=0)+
+  geom_errorbar(aes(ymin=`2.5%`,ymax=`97.5%`),width=0)+
+  facet_wrap(~metabolite,ncol=5,scales="free_y")+
+  scale_color_viridis_d(option="turbo")+
+  #ylim(c(-1,5))+
+  theme_bw()+
+  xlab("posterior mean of AUC")+
+  ylab("posterior mean of Euclidean distance")#+
+  ggtitle("Euclidean distance ~ AUC","blue line = linear regression on mean posterior estimates
+grey area = 95% CI of linear regression")
+  
+p <- p5/p6
+layout <- c(area(t=1,l=1,b=1,r=6),area(t=2,l=1,b=4,r=6))
+p <- p + plot_layout(design=layout) + plot_annotation(tag_levels = 'A')
+p
+ggsave("figures/fig_4.pdf",width = 9, height = 7)
+ggsave("figures/fig_4.tiff",width = 9, height = 7)
+```
+
+
+# fig_5
+## create necessary data
+```{r}
+volcano <- list()
+for (m in modules){
+  dir <- paste0("results/MetaboDynamics_primary_",m)
+  # load posterior samples
+  files <- list.files(dir,
+                      full.names = TRUE)
+  
+  files <- files[str_detect(files,"posterior_samples")]
+  posterior_samples_euclidean_distances <- lapply(files,read_csv)
+  names(posterior_samples_euclidean_distances) <- names(abundances)
+  
+  posterior_samples_euclidean_distances <- lapply(posterior_samples_euclidean_distances,
+                                                  function(x){
+    x <- x%>%pivot_longer(cols = -c(draw,sample),
+                          names_to = "metabolite",
+                          values_to = "value")
+    return(x)
+    })
+  
+  posterior_samples_euclidean_distances <- list_rbind(posterior_samples_euclidean_distances, 
+                                                      names_to = "cell.line")
+  
+  posterior_samples_euclidean_distances <- posterior_samples_euclidean_distances%>% 
+              select(-draw)%>%
+              pivot_wider(names_from = cell.line,values_from = value)
+  
+  
+  # posterior draws of AUC per cell.line
+  auc_list <- AUCS %>%
+    group_by(cell.line) %>%
+    summarise(auc = list(AUC), .groups = "drop")
+  
+  # distances to long format and store draws per (metabolite, cell.line)
+  dist_list <- posterior_samples_euclidean_distances %>%
+    pivot_longer(
+      cols = c(A549, `Du-145`, `HCT-116`, HepG2, `MDA-MB-231`, `NCI-H460`, `PC-3`, T98G, `U87-MG`),
+      names_to = "cell.line",
+      values_to = "dist"
+    ) %>%
+    group_by(metabolite, cell.line) %>%
+    summarise(dist = list(dist), .groups = "drop")
+  
+  S <- 1000
+  set.seed(1)
+  # combine and compute posterior of correlation across abundances, per metabolite
+  cor_post <- dist_list %>%
+    inner_join(auc_list, by = "cell.line") %>%
+    group_by(metabolite) %>%
+    summarise(
+      n_cell_lines = n(),
+      r_draws = list({
+        # Each row corresponds to one cell line; correlation is computed across cell lines
+        map_dbl(seq_len(S), function(s) {
+          x <- map_dbl(auc,  ~ sample(.x,  1, replace = TRUE))
+          y <- map_dbl(dist, ~ sample(.x,  1, replace = TRUE))
+          cor(x, y, method = "spearman", use = "pairwise.complete.obs")
+        })
+      }),
+      .groups = "drop"
+    )
+  
+  cor_post <- cor_post%>%pivot_wider(names_from = metabolite,values_from = r_draws)
+  cor_post <- unnest(cor_post)
+  volcano[[m]] <- cor_post
+}
+save(volcano, file="results/volcano_plots.RData")
+```
+
+
+## visualize with BayesVolcano
+```{r}
+load("results/volcano_plots.RData")
+if (!require("BayesVolcano")){ 
+  install.packages("BayesVolcano")
+}
+library(BayesVolcano)
+volcano_df <- list()
+for(m in modules){
+  cor_post <- volcano[[m]]
+volcano_df[[m]] <- prepare_volcano_input(posterior= cor_post[,-1],
+                      annotation = as.data.frame(cbind(parameter=colnames(cor_post[,-1]),
+                                                       label = colnames(cor_post[,-1]))),
+                      null.effect = 0,
+                      CrI_level = 0.95)
+  
+}
+names(volcano_df) <- modules
+
+volcano_df <- list_rbind(volcano_df,names_to = "module")
+
+p7 <- volcano_df%>%
+  filter(module%in%c("Nucleotide metabolism","Energy metabolism","Carbohydrate metabolism","Amino acid metabolism"))%>%
+  ggplot(aes(x=parameter.median,y=module,col=pi.value))+
+  geom_violin(fill = "grey",draw_quantiles = c(0.25, 0.5, 0.75),quantile.color = c("black","red","black"))+
+  geom_sina()+
+  scale_color_viridis_c()+
+  geom_vline(xintercept=0)+
+  xlab(expression(paste("median of "*rho)))+
+  theme_bw()+
+  theme
+
+temp <- volcano_df%>%filter(module=="Nucleotide metabolism")
+
+p8 <-ggplot(temp,aes(x=parameter.median,y=pi.value))+
+  geom_point()+
+  geom_text_repel(aes(label=label))+
+  xlab(expression(paste("median of ",rho)))+
+    geom_vline(xintercept=0,color="black")+
+  facet_wrap(~module)+
+  ylab(expression(paste(pi)))+
+  theme_bw()+
+  theme
+
+
+p <- p7/p8
+layout <- c(area(t=1,l=1,b=2),area(t=3,l=1,b=7))
+p <- p + plot_layout(design=layout) + plot_annotation(tag_levels = 'A')
+p
+
+p9 <- ggplot(volcano_df,aes(x=parameter.median,y=pi.value))+
+  geom_point()+
+  xlim(c(-1,1))+
+  facet_wrap(~module)+
+  guides(col="none")+
+  geom_vline(xintercept=0,color="black")+
+  xlab(expression(paste("median of ",rho)))+
+  ylab(expression(paste(pi)))+
+  theme_bw()+
+  theme
+
+p7|p8
+
+p <- p9|p8 
+p <- p+plot_annotation(tag_levels = 'A')
+
+p
+ggsave("figures/fig_5.pdf",width = 9, height = 7)
+ggsave("figures/fig_5.tiff",width = 9, height = 7)
+```
+
