@@ -22,7 +22,7 @@ theme <- theme_set(
     legend.text = element_text(size = 10),
     axis.title = element_text(size = 12),
     axis.text = element_text(size = 10)))
-
+theme <- theme+theme_bw()
 ```
 
 # Figure 3
@@ -92,8 +92,9 @@ p1 <- data%>%
   geom_line()+
   facet_wrap(~metabolite,scales="free_y")+
   scale_color_brewer(palette="Dark2")+
+  guides(col="none")+
+  xlab("time (h)")+
   ylab("log(abundance)")+
-  theme_bw()+
   theme
 
 p2 <- data%>%
@@ -103,12 +104,13 @@ p2 <- data%>%
   mutate(mean_abundance=mean(abundance))%>%
   ggplot(aes(x=time,y=log(mean_abundance),col=condition))+
   geom_line()+
-  ylab("log(abundance)")+
-  guides(col="none")+
   facet_wrap(~metabolite,scales="free_y")+
   scale_color_brewer(palette="Dark2")+
-  theme_bw()+
-  theme
+  guides(col=guide_legend(nrow=2,byrow=TRUE))+
+  xlab("time (h)")+
+  ylab("log(abundance)")+
+  theme +
+  theme(legend.position="bottom")
 
 
 
@@ -131,22 +133,24 @@ p3 <- data%>%
   geom_line()+
   facet_wrap(~metabolite,scales="free_y")+
   scale_color_brewer(palette="Dark2")+
-#  guides(col="none")+
+  guides(col="none")+
+  xlab("time (h)")+
   ylab("log(abundance)")+
-  theme_bw()+
   theme
 
 p4 <- data%>%
   mutate(id=paste0(metabolite,"_",condition))%>%
   filter(id%in%top_ANOVA$id|(metabolite%in%top_ANOVA$metabolite&condition=="NG (Control)" ))%>%
+  mutate(metabolite=gsub(pattern = "_",replacement = " ",x = metabolite))%>%
   group_by(metabolite,condition,time)%>%
   mutate(mean_abundance=mean(abundance))%>%
   ggplot(aes(x=time,y=log(mean_abundance),col=condition))+
   geom_line()+
-  ylab("log(abundance)")+
-  facet_wrap(~metabolite,scales="free_y")+
+  facet_wrap(~metabolite,scales="free_y", labeller = label_wrap_gen(width=12))+
   scale_color_brewer(palette="Dark2")+
-  theme_bw()+
+  guides(col="none")+
+  xlab("time (h)")+
+  ylab("log(abundance)")+
   theme
 
 
@@ -158,7 +162,6 @@ p <- p+plot_layout(design=layout) + plot_annotation(tag_levels = 'A')
 ```
 
 ```{r,fig.width=9,fig.height=9}
-p
-ggsave("figures/fig_3.pdf",width = 10 , height = 9)
-ggsave("figures/fig_3.tiff",width = 10 , height = 9)
+ggsave("figures/fig_3.pdf",width = 7.5 , height = 8.75)
+ggsave("figures/fig_3.eps",width = 7.5 , height = 8.75)
 ```
