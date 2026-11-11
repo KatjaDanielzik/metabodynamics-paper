@@ -262,7 +262,7 @@ p
 
 ```{r}
 ggsave("figures/suppII_fig_1.pdf",width = 9.5, height = 5.4)
-ggsave("figures/suppII_fig_1.tiff",width = 9.5, height = 5.4)
+ggsave("figures/suppII_fig_1.eps",width = 9.5, height = 5.4)
 ```
 
 # Module 2
@@ -288,7 +288,7 @@ p
 
 ```{r}
 ggsave("figures/suppII_fig_2.pdf",width = 9.5, height = 5.4)
-ggsave("figures/suppII_fig_2.tiff",width = 9.5, height = 5.4)
+ggsave("figures/suppII_fig_2.eps",width = 9.5, height = 5.4)
 ```
 
 
@@ -311,7 +311,7 @@ p
 
 ```{r}
 ggsave("figures/suppII_fig_3.pdf",width = 9.5, height = 5.4)
-ggsave("figures/suppII_fig_3.tiff",width = 9.5, height = 5.4)
+ggsave("figures/suppII_fig_3.eps",width = 9.5, height = 5.4)
 ```
 
 # Module 4
@@ -362,7 +362,7 @@ p
 
 ```{r}
 ggsave("figures/suppII_fig_4.pdf",width = 9.5, height = 5.4)
-ggsave("figures/suppII_fig_4.tiff",width = 9.5, height = 5.4)
+ggsave("figures/suppII_fig_4.eps",width = 9.5, height = 5.4)
 ```
 
 
@@ -415,5 +415,5 @@ p_dyn_sim
 ```
 ```{r}
 ggsave("figures/suppII_fig_5.pdf",width = 6, height = 3)
-ggsave("figures/suppII_fig_5.tiff",width = 6, height = 3)
+ggsave("figures/suppII_fig_5.eps",width = 6, height = 3)
 ```
