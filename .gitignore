@@ -4,3 +4,5 @@ results/fit_DSBperArea.RData
 results/MetaboDynamics_fit_public.RData
 *.RData
 .Rproj.user
+raw_data/
+src/data_processing_primary_data_set.R
