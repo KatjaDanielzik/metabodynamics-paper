@@ -58,8 +58,8 @@ annotations <- rbind(read_csv("annotations/KEGG_annotation.A549.csv"),
                      read_csv("annotations/KEGG_annotation.U87-MG.csv"))
 
 annotations <- unique(annotations)
-nucleotides <- annotations%>%filter(middle_hierarchy=="Nucleotide metabolism")%>%
-  select(metabolite)%>%distinct()
+
+saveRDS(annotations,"data/primary_annotations.RData")
 
 # prepare for fitting with MetaboDynamics
 # with less than two replicates
@@ -70,6 +70,7 @@ abundances <- lapply(cell.lines,function(x){
     filter(n_distinct(replicate) >= 2) %>%
     ungroup()
 })
+saveRDS(abundances,"data/primary_abundances.RData")
 
 # prepare cell.numbers for fitting, arrange by cell line and split into list
 cell_counts <-  cell.counts%>%
@@ -78,12 +79,13 @@ cell_counts <-  cell.counts%>%
   group_by(cell.line) %>%
   group_split()
 names(cell.counts) <- names(cell.lines)
+saveRDS(cell_counts,"data/primary_cell_counts.RData")
 
 # public data set ####
 
 
 # yH2.AX foci
-DSB <- read_csv("data_DSB_repair_Krysztofiak2021_iScience/Data/21_09/all3.csv")
+DSB <- read_csv("raw_data/data_DSB_repair_Krysztofiak2021_iScience/Data/21_09/all3.csv")
 
 # change cell line names for consistent naming
 DSB <- DSB%>%mutate(
@@ -95,4 +97,5 @@ DSB <- DSB%>%mutate(
                                                ifelse(cell_line=="U87","U87-MG",cell_line)))))))
 DSB <- DSB%>% rename("cell.line"="cell_line")
 
+saveRDS(DSB,"data/primary_yH2AXfoci.RData")
 
