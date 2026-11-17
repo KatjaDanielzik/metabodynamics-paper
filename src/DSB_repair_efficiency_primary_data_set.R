@@ -1,18 +1,5 @@
-DSB <- read_csv("data_DSB_repair_Krysztofiak2021_iScience/Data/21_09/all3.csv")
-
-# change cell line names for consistent naming
-DSB <- DSB%>%mutate(
-  cell_line=ifelse(cell_line=="DU145","Du-145",
-                   ifelse(cell_line=="HCTwt","HCT-116",
-                          ifelse(cell_line=="MDA","MDA-MB-231",
-                                 ifelse(cell_line=="NCIH","NCI-H460",
-                                        ifelse(cell_line=="PC3","PC-3",
-                                               ifelse(cell_line=="U87","U87-MG",cell_line)))))))
-DSB <- DSB%>% rename("cell.line"="cell_line")
-
 # replace 0 with 0.00000
-data <- DSB%>%filter(time>0)%>%
-  mutate(DSBperA=ifelse(DSBperA==0,1e-6,DSBperA)) # 0.001 is minimum value>0
+data <- readRDS("data/primary_yH2AXfoci.RData")
 
 compiled_model <- rstan::stan_model("modeling/m_DSB_repair.stan")
 
