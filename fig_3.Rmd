@@ -69,7 +69,7 @@ p_comp_ANOVA <- ggplot(temp,aes(x=mean,y=abs(diff_mean_ab)))+
   annotate("text", x = 1, y = 2.2,
            label = paste0("p = ", signif(p_val,3)),
            size = 4, color = "black")+
-  theme_bw()
+  theme_bw()+
   theme
 
 # comparison of top difference trajectories

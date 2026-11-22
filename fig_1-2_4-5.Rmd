@@ -116,7 +116,6 @@ p1_poisson <- temp%>%mutate(time=as.factor(time))%>%filter(condition=="0 Gy")%>%
   ggplot(aes(x=time,y=posterior))+
   geom_violin()+
   ylab(expression(paste("posterior ",kappa)))+
-  facet_wrap(~condition)+
   xlab("time (h)")+
   scale_y_break(c(4.1e05,5.8e05),ticklabels=c(5.9e05))+
   scale_y_break(c(5.95e05,9.15e05),ticklabels=c(9.2e05))+
@@ -129,11 +128,9 @@ p1_poisson <- temp%>%mutate(time=as.factor(time))%>%filter(condition=="0 Gy")%>%
     )+
   theme
 
-
 p2_poisson <- temp%>%mutate(time=as.factor(time))%>%filter(condition=="3 Gy")%>%
   ggplot(aes(x=time,y=posterior))+
   geom_violin()+
-  facet_wrap(~condition)+
   ylab(expression(paste("posterior ",kappa)))+
   xlab("time (h)")+
   scale_y_break(c(3.45e05,3.75e05),ticklabels = c(3.8e05))+
@@ -219,8 +216,9 @@ p5 <- blank_plot + p3 + blank_plot +
 p <- p4|p5
 
 p <- p+plot_annotation(tag_levels = list(c("A","B","C","D","","","E","F","G")))
-ggsave("figures/fig_1.svg",width = 7.5, height = 7, units="in")
+
 # add arrows and export to .pdf and .tiff
+ggsave("figures/fig_1.svg",width = 7.5, height = 7, units="in")
 ```
 
 # fig_2
@@ -233,8 +231,9 @@ load("results/fit_DSBperArea.RData")
 p1 <- data%>%filter(time>0)%>%mutate(time=as.factor(time))%>%
 ggplot(aes(x=DSBperA,col=time))+
   geom_density()+
-  scale_color_discrete(palette = "Berlin")+
+  scale_color_viridis_d(option="viridis",direction=-1)+
   facet_wrap(~cell.line,scales="free_y")+
+  guides(col=guide_legend(title="time (h)"))+
   xlab(expression(paste(gamma," H2.AX foci per area")))+
   theme
 
@@ -299,7 +298,7 @@ p_sub <- p2|p3
 layout <- c(area(t=1,l=1,r=3),area(1,l=4,r=4))
 p_sub <- p_sub + plot_layout(design=layout)
 p <- p1/p_sub
-layout <- c(area(t=1,l=1,b=2),area(t=3,l=1,b=5))
+layout <- c(area(t=1,l=1,b=2),area(t=3,l=1,b=4))
 p <- p + plot_annotation(tag_levels = 'A') +plot_layout(design=layout)
 
 ggsave(file="figures/fig_2.pdf",width = 7.5, height = 7)
@@ -374,11 +373,11 @@ p6 <- estimates_m%>%
   theme
   
 p <- p5/p6
-layout <- c(area(t=1,l=1,b=1,r=6),area(t=2,l=1,b=4,r=6))
+layout <- c(area(t=1,l=1,b=2,r=6),area(t=3,l=1,b=8,r=6))
 p <- p + plot_layout(design=layout) + plot_annotation(tag_levels = 'A')
-p
-ggsave("figures/fig_4.pdf",width = 7.5, height = 7)
-ggsave("figures/fig_4.eps",width = 7.5, height = 7)
+
+ggsave("figures/fig_4.pdf",width = 7.5, height = 8)
+ggsave("figures/fig_4.eps",width = 7.5, height = 8)
 ```
 
 
