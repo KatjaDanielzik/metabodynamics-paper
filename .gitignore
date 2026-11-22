@@ -1,7 +1,7 @@
 *.tiff
 *.eps
 *.png
-*.svf
+*.svg
 results/MetaboDynamics*
 results/fit_DSBperArea.RData
 results/MetaboDynamics_fit_public.RData
