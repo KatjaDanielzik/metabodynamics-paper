@@ -234,7 +234,7 @@ ggplot(aes(x=DSBperA,col=time))+
   scale_color_viridis_d(option="viridis",direction=-1)+
   facet_wrap(~cell.line,scales="free_y")+
   guides(col=guide_legend(title="time (h)"))+
-  xlab(expression(paste(gamma," H2.AX foci per area")))+
+  xlab(expression(paste(gamma," H2AX foci per area")))+
   theme
 
 estimates <- as.data.frame(rstan::summary(fit,pars="ratio_radiation")$summary)
@@ -248,7 +248,7 @@ p2 <- estimates%>%
     geom_errorbar(aes(ymin=`2.5%`,ymax=`97.5%`),width=0.3)+
     scale_color_viridis_d(option="turbo")+
     xlab("time (h)")+
-    ylab(expression(paste("normalized ",gamma,"H2.AX foci per area")))+
+    ylab(expression(paste("normalized ",gamma," H2AX foci per area")))+
     guides(col="none")+
     theme
 
@@ -303,7 +303,7 @@ p <- p + plot_annotation(tag_levels = 'A') +plot_layout(design=layout)
 
 ggsave(file="figures/fig_2.pdf",width = 7.5, height = 7)
 ggsave(file="figures/fig_2.eps",width = 7.5, height = 7)
-
+ggsave(file="figures/fig_2.png",width = 7.5, height = 7)
 
 # calculate HDI
 AUC_summary <- AUCS%>%ungroup()%>%select(-sample)%>%group_by(cell.line)%>%
