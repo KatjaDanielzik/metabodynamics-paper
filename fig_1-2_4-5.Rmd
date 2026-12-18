@@ -301,9 +301,7 @@ p <- p1/p_sub
 layout <- c(area(t=1,l=1,b=2),area(t=3,l=1,b=4))
 p <- p + plot_annotation(tag_levels = 'A') +plot_layout(design=layout)
 
-ggsave(file="figures/fig_2.pdf",width = 7.5, height = 7)
 ggsave(file="figures/fig_2.eps",width = 7.5, height = 7)
-ggsave(file="figures/fig_2.png",width = 7.5, height = 7)
 
 # calculate HDI
 AUC_summary <- AUCS%>%ungroup()%>%select(-sample)%>%group_by(cell.line)%>%
@@ -376,7 +374,6 @@ p <- p5/p6
 layout <- c(area(t=1,l=1,b=2,r=6),area(t=3,l=1,b=8,r=6))
 p <- p + plot_layout(design=layout) + plot_annotation(tag_levels = 'A')
 
-ggsave("figures/fig_4.pdf",width = 7.5, height = 8)
 ggsave("figures/fig_4.eps",width = 7.5, height = 8)
 ```
 
@@ -501,7 +498,6 @@ p <- p9|p8
 p <- p+plot_annotation(tag_levels = 'A')
 
 p
-ggsave("figures/fig_5.pdf",width = 7, height = 7)
 ggsave("figures/fig_5.eps",width = 7, height = 7)
 ```
 

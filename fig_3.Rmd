@@ -162,6 +162,5 @@ p <- p+plot_layout(design=layout) + plot_annotation(tag_levels = 'A')
 ```
 
 ```{r,fig.width=9,fig.height=9}
-ggsave("figures/fig_3.pdf",width = 7.5 , height = 8.75)
 ggsave("figures/fig_3.eps",width = 7.5 , height = 8.75)
 ```

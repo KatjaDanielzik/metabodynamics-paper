@@ -133,7 +133,6 @@ p <- p_nine_lines_dynamics/p_public_dynamics
 p <- p + plot_layout(heights = c(1, 2))
 p <- p +plot_annotation(tag_levels = 'A')
 p
-ggsave(file="figures/suppI_fig_2.pdf",width = 9, height = 9)
 ggsave(file="figures/suppI_fig_2.eps",width = 9, height = 9)
 ```
 
@@ -212,7 +211,6 @@ p
 ```
 
 ```{r}
-ggsave("figures/suppI_fig_3.pdf",width = 9,height = 5)
 ggsave("figures/suppI_fig_3.eps",width = 9,height = 5)
 ```
 
@@ -246,7 +244,6 @@ p
 ```
 
 ```{r}
-ggsave("figures/suppI_fig_4.pdf",width = 9,height = 2.5)
 ggsave("figures/suppI_fig_4.eps",width = 9,height = 2.5)
 ```
 

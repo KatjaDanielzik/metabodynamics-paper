@@ -69,7 +69,6 @@ m <- "Nucleotide metabolism"
     p <- p1/p2
     p <- p + plot_annotation(title=paste0(cell.line))
     
-   ggsave(filename = paste0("figures/suppI_fig_",n+i,".pdf"),width = 9,height = 9)
    ggsave(filename = paste0("figures/suppI_fig_",n+i,".eps"),width = 9,height = 9)
 }
 ```
@@ -121,7 +120,6 @@ PPC <- plot_PPC(
 p <- p_diag/PPC
 p <- p + plot_layout(heights = c(1,1,2))
 
-ggsave("figures/suppI_fig_14.pdf",width = 9, height = 9)
 ggsave("figures/suppI_fig_14.eps",width = 9, height = 9)
 ```
 
@@ -165,7 +163,6 @@ PPCs[[i]] <- temp%>%mutate(time=as.factor(time))%>%
 p <- (PPCs[[1]]|PPCs[[2]]|PPCs[[3]])/(PPCs[[4]]|PPCs[[5]]|PPCs[[6]])/(PPCs[[7]]|PPCs[[8]]|PPCs[[9]])
 rm(PPCs)
 p
-ggsave("figures/supI_fig_15.pdf",width = 9, height = 9)
 ggsave("figures/supI_fig_15.eps",width = 9, height = 9)
 ```
 
